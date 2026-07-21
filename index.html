@@ -4,6 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>FORGE · 1095 天健身计划</title>
+<!-- 安全：内容安全策略 (CSP) - 限制资源加载源，防止 XSS 数据外泄 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none';" />
+<!-- 安全：仅发送 origin 给第三方，防止 referrer 泄露 -->
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<!-- 安全：禁止 MIME 嗅探（虽 meta 不强制，但作为声明） -->
+<meta http-equiv="X-Content-Type-Options" content="nosniff" />
+<!-- 安全：禁止搜索引擎索引个人健身数据 -->
+<meta name="robots" content="noindex, nofollow" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+SC:wght@400;500;700;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">

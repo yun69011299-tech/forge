@@ -42,7 +42,7 @@ const Store = {
   getWeights(){ return this.get(this.K.weight, []); },
   addWeight(date, weight, note){
     const arr = this.getWeights().filter(w => w.date !== date);
-    arr.push({ date, weight: +weight, note: note||'' });
+    arr.push({ date: String(date).slice(0,10), weight: +weight || 0, note: String(note||'').slice(0,500) });
     arr.sort((a,b) => a.date.localeCompare(b.date));
     this.set(this.K.weight, arr);
   },
@@ -56,10 +56,22 @@ const Store = {
   getDiet(date){ return this.get(this.K.diet, []).filter(d => d.date === date); },
   addDiet(item){
     const arr = this.get(this.K.diet, []);
-    item.id = 'd_' + Date.now() + '_' + Math.floor(Math.random()*1000);
-    arr.push(item);
+    // 数据层净化：防止畸形数据注入
+    const clean = {
+      date:     String(item.date||'').slice(0,10),
+      meal:     String(item.meal||'').slice(0,20),
+      foodId:   String(item.foodId||'').slice(0,50),
+      foodName: String(item.foodName||'').slice(0,50),
+      qty:      String(item.qty||'').slice(0,30),
+      kcal:     +item.kcal || 0,
+      p:        +item.p || 0,
+      c:        +item.c || 0,
+      f:        +item.f || 0,
+    };
+    clean.id = 'd_' + Date.now() + '_' + Math.floor(Math.random()*1000);
+    arr.push(clean);
     this.set(this.K.diet, arr);
-    return item;
+    return clean;
   },
   delDiet(id){
     const arr = this.get(this.K.diet, []).filter(d => d.id !== id);
@@ -75,13 +87,22 @@ const Store = {
   },
   addTraining(item){
     const arr = this.get(this.K.training, []);
-    item.id = 't_' + Date.now();
-    // 同日同 planId 替换
-    const idx = arr.findIndex(x => x.date === item.date && x.planId === item.planId);
-    if(idx >= 0) arr[idx] = item;
-    else arr.push(item);
+    // 数据层净化
+    const clean = {
+      date:      String(item.date||'').slice(0,10),
+      planId:    String(item.planId||'').slice(0,30),
+      planName:  String(item.planName||'').slice(0,100),
+      completed: !!item.completed,
+      rpe:       Math.max(1, Math.min(10, +item.rpe || 5)),
+      duration:  Math.max(0, Math.min(600, +item.duration || 0)),
+      note:      String(item.note||'').slice(0,500),
+    };
+    clean.id = 't_' + Date.now();
+    const idx = arr.findIndex(x => x.date === clean.date && x.planId === clean.planId);
+    if(idx >= 0) arr[idx] = clean;
+    else arr.push(clean);
     this.set(this.K.training, arr);
-    return item;
+    return clean;
   },
   /* Facility */
   getFacilityRange(from, to){
@@ -113,10 +134,19 @@ const Store = {
   getCustomFoods(){ return this.get(this.K.foods, []); },
   addCustomFood(f){
     const arr = this.getCustomFoods();
-    f.id = 'f_custom_' + Date.now();
-    arr.push(f);
+    const clean = {
+      name: String(f.name||'').slice(0,50),
+      cat:  String(f.cat||'').slice(0,20),
+      unit: String(f.unit||'1份').slice(0,20),
+      kcal: Math.max(0, Math.min(10000, +f.kcal || 0)),
+      p:    Math.max(0, Math.min(500, +f.p || 0)),
+      c:    Math.max(0, Math.min(500, +f.c || 0)),
+      f:    Math.max(0, Math.min(500, +f.f || 0)),
+    };
+    clean.id = 'f_custom_' + Date.now();
+    arr.push(clean);
     this.set(this.K.foods, arr);
-    return f;
+    return clean;
   },
   /* All Foods (built-in + custom) */
   allFoods(){ return [...SEED.FOODS, ...this.getCustomFoods()]; },
@@ -131,6 +161,18 @@ const Store = {
 const $ = sel => document.querySelector(sel);
 const $$ = sel => document.querySelectorAll(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 输入净化：去除控制字符、限制长度、防止 Null Byte 注入
+const sanitize = (s, maxLen = 200) => String(s ?? '')
+  .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '') // 去除控制字符（保留 \t \n \r）
+  .replace(/\u0000/g, '')                              // 去除 Null Byte
+  .trim()
+  .slice(0, maxLen);
+// 数值净化：确保返回有限正数，防止 NaN/Infinity 注入
+const sanitizeNum = (v, min = 0, max = 1e6) => {
+  const n = +v;
+  if(!isFinite(n)) return min;
+  return Math.max(min, Math.min(max, n));
+};
 const todayStr = () => SEED.fmtDate(new Date());
 const daysAgo = n => { const d = new Date(); d.setDate(d.getDate()-n); return SEED.fmtDate(d); };
 // 防抖：避免搜索框每次按键都触发全量重渲染
@@ -742,11 +784,11 @@ function openAddDietQuick(foodId, date){
 
 function confirmAddDiet(foodId){
   const f = Store.allFoods().find(x => x.id === foodId);
-  const meal = $('#dietMeal').value;
-  const qty = +$('#dietQty').value || 1;
-  const date = $('#dietDate').value;
+  const meal = sanitize($('#dietMeal').value, 20);
+  const qty = sanitizeNum($('#dietQty').value, 0.1, 100);
+  const date = sanitize($('#dietDate').value, 10);
   Store.addDiet({
-    date, meal, foodId, foodName: f.name,
+    date, meal, foodId: sanitize(foodId, 50), foodName: f.name,
     qty: `${qty} × ${f.unit}`,
     kcal: +(f.kcal * qty).toFixed(0),
     p: +(f.p * qty).toFixed(1),
@@ -811,13 +853,13 @@ function openCustomFood(){
 
 function confirmCustomFood(){
   const f = {
-    name: $('#cf_name').value.trim(),
-    cat:  $('#cf_cat').value,
-    unit: $('#cf_unit').value.trim() || '1份',
-    kcal: +$('#cf_kcal').value || 0,
-    p: +$('#cf_p').value || 0,
-    c: +$('#cf_c').value || 0,
-    f: +$('#cf_f').value || 0,
+    name: sanitize($('#cf_name').value, 50),
+    cat:  sanitize($('#cf_cat').value, 20),
+    unit: sanitize($('#cf_unit').value, 20) || '1份',
+    kcal: sanitizeNum($('#cf_kcal').value, 0, 10000),
+    p:    sanitizeNum($('#cf_p').value, 0, 500),
+    c:    sanitizeNum($('#cf_c').value, 0, 500),
+    f:    sanitizeNum($('#cf_f').value, 0, 500),
   };
   if(!f.name) return toast('请填写名称', true);
   if(!f.kcal) return toast('请填写热量', true);
@@ -1030,11 +1072,11 @@ function openTrainingDetail(date, dayIdx, phaseId){
 
 function confirmTraining(date, dayIdx, phaseId){
   const tpl = SEED.WEEK_TEMPLATES[phaseId][dayIdx];
-  const rpe = +$('#trainRPE').value;
-  const duration = +$('#trainDuration').value;
-  const note = $('#trainNote').value;
+  const rpe = sanitizeNum($('#trainRPE').value, 1, 10);
+  const duration = sanitizeNum($('#trainDuration').value, 0, 600);
+  const note = sanitize($('#trainNote').value, 500);
   Store.addTraining({
-    date,
+    date: sanitize(date, 10),
     planId: `${phaseId}_d${dayIdx+1}`,
     planName: tpl.name,
     completed: true,
@@ -1382,9 +1424,9 @@ function renderMilestones(weights, profile){
 }
 
 function addWeightRecord(){
-  const date = $('#wDate').value;
-  const weight = +$('#wWeight').value;
-  const note = $('#wNote').value;
+  const date = sanitize($('#wDate').value, 10);
+  const weight = sanitizeNum($('#wWeight').value, 20, 500);
+  const note = sanitize($('#wNote').value, 500);
   if(!date || !weight) return toast('请填写日期和体重', true);
   Store.addWeight(date, weight, note);
   toast('体重记录已添加');
@@ -1394,12 +1436,12 @@ function addWeightRecord(){
 
 function addMeasurementRecord(){
   const m = {
-    date: $('#mDate').value,
-    waist: +$('#mWaist').value || 0,
-    hip: +$('#mHip').value || 0,
-    chest: +$('#mChest').value || 0,
-    thigh: +$('#mThigh').value || 0,
-    arm: +$('#mArm').value || 0,
+    date: sanitize($('#mDate').value, 10),
+    waist: sanitizeNum($('#mWaist').value, 0, 300),
+    hip:   sanitizeNum($('#mHip').value, 0, 300),
+    chest: sanitizeNum($('#mChest').value, 0, 300),
+    thigh: sanitizeNum($('#mThigh').value, 0, 300),
+    arm:   sanitizeNum($('#mArm').value, 0, 300),
   };
   if(!m.date) return toast('请选择日期', true);
   if(!m.waist && !m.hip && !m.chest && !m.thigh && !m.arm) return toast('至少填写一项围度', true);
@@ -1519,28 +1561,72 @@ function exportJSON(){
   toast('JSON 备份已下载');
 }
 
+// JSON 导入数据校验：验证结构和类型，拒绝恶意/畸形数据
+function validateImportData(data){
+  if(typeof data !== 'object' || data === null || Array.isArray(data)){
+    throw new Error('根节点必须是对象');
+  }
+  const isArr = v => Array.isArray(v);
+  const isStr = v => typeof v === 'string';
+  const isNum = v => typeof v === 'number' && isFinite(v);
+  const MAX_ITEMS = 10000;
+
+  // profile
+  if('profile' in data && data.profile){
+    const p = data.profile;
+    if(typeof p !== 'object') throw new Error('profile 必须是对象');
+    if('height' in p && !isNum(p.height)) throw new Error('profile.height 必须是数字');
+    if('startWeightKg' in p && !isNum(p.startWeightKg)) throw new Error('profile.startWeightKg 必须是数字');
+    if('targetWeightKg' in p && !isNum(p.targetWeightKg)) throw new Error('profile.targetWeightKg 必须是数字');
+    if('startDate' in p && !isStr(p.startDate)) throw new Error('profile.startDate 必须是字符串');
+  }
+  // 数组类数据
+  const arrayKeys = ['weight','diet','training','facility','measurements','favorites'];
+  for(const k of arrayKeys){
+    if(k in data && data[k] !== undefined && data[k] !== null){
+      if(!isArr(data[k])) throw new Error(`${k} 必须是数组`);
+      if(data[k].length > MAX_ITEMS) throw new Error(`${k} 超过最大条数限制 ${MAX_ITEMS}`);
+    }
+  }
+  // customFoods
+  if('customFoods' in data && data.customFoods){
+    if(!isArr(data.customFoods)) throw new Error('customFoods 必须是数组');
+    if(data.customFoods.length > MAX_ITEMS) throw new Error('customFoods 超过最大条数限制');
+    for(const f of data.customFoods){
+      if(typeof f !== 'object') throw new Error('customFoods 项必须是对象');
+      if(!isStr(f.name)) throw new Error('customFoods 项缺少 name');
+      if(!isNum(f.kcal)) throw new Error('customFoods 项 kcal 必须是数字');
+    }
+  }
+  return true;
+}
+
 function importJSON(){
   const file = $('#importFile').files[0];
   if(!file) return toast('请选择文件', true);
+  // 文件大小限制（10MB）
+  if(file.size > 10 * 1024 * 1024) return toast('文件过大（>10MB），请检查是否选错文件', true);
   const reader = new FileReader();
   reader.onload = e => {
     try{
       const data = JSON.parse(e.target.result);
-      if(data.profile) Store.set(Store.K.profile, data.profile);
-      if(data.weight) Store.set(Store.K.weight, data.weight);
-      if(data.diet) Store.set(Store.K.diet, data.diet);
-      if(data.training) Store.set(Store.K.training, data.training);
-      if(data.facility) Store.set(Store.K.facility, data.facility);
+      validateImportData(data);
+      if(data.profile)      Store.set(Store.K.profile, data.profile);
+      if(data.weight)       Store.set(Store.K.weight, data.weight);
+      if(data.diet)         Store.set(Store.K.diet, data.diet);
+      if(data.training)     Store.set(Store.K.training, data.training);
+      if(data.facility)     Store.set(Store.K.facility, data.facility);
       if(data.measurements) Store.set(Store.K.measurements, data.measurements);
-      if(data.favorites) Store.set(Store.K.favorites, data.favorites);
-      if(data.customFoods) Store.set(Store.K.foods, data.customFoods);
+      if(data.favorites)    Store.set(Store.K.favorites, data.favorites);
+      if(data.customFoods)  Store.set(Store.K.foods, data.customFoods);
       toast('数据导入成功');
       updateTopbarMeta();
       router();
     }catch(err){
-      toast('文件格式错误', true);
+      toast('导入失败：' + (err.message || '文件格式错误'), true);
     }
   };
+  reader.onerror = () => toast('文件读取失败', true);
   reader.readAsText(file);
 }
 
