@@ -1,0 +1,49 @@
+{
+  "name": "forge-fitness-plan",
+  "version": "1.0.0",
+  "description": "基于 24 小时健身房（乐刻）设施的 1095 天长期减脂管理 Web 应用",
+  "author": "FORGE",
+  "license": "MIT",
+  "created": "2026-07-20T00:00:00+08:00",
+  "runtime": {
+    "type": "static-web",
+    "entry": "index.html",
+    "dependencies": [],
+    "browsers": ["Chrome 90+", "Edge 90+", "Firefox 88+", "Safari 14+"]
+  },
+  "features": [
+    "dashboard",
+    "diet-management",
+    "training-plan",
+    "exercise-tutorials",
+    "progress-tracking",
+    "data-export"
+  ],
+  "storage": {
+    "type": "localStorage",
+    "keys": [
+      "gym.v1.profile",
+      "gym.v1.weight",
+      "gym.v1.diet",
+      "gym.v1.training",
+      "gym.v1.facility",
+      "gym.v1.measurements",
+      "gym.v1.favorites",
+      "gym.v1.foods"
+    ]
+  },
+  "files": [
+    { "path": "index.html",                              "size": 5311,  "sha256": "f198a77f1e6c925c6da893c501002ddbb8a26a9446d1b8effb72e963f38bd65e" },
+    { "path": "styles.css",                              "size": 23606, "sha256": "74918ebbe884cee102838ba26a7da44c81a75188cf3ffaec112d17fe3e6a5f78" },
+    { "path": "data.js",                                 "size": 38135, "sha256": "0082822b7af6e8b42929eef774da01bce192e9009dc3c07a040b5cb384e9d2d1" },
+    { "path": "app.js",                                  "size": 79251, "sha256": "edd8f655592d10fc4c4f822c518414ba7b58e6cfe5046855840e6a6ffd727b3d" },
+    { "path": "serve.ps1",                               "size": 1245,  "sha256": "770842c153aadc1dd10f41def0724e277c536a9368118926f9fb1e063754e8af" },
+    { "path": "README.md",                               "size": 5540,  "sha256": "6e6562fdbcf9381f7c92725edf42506f69c67a07ec95f3c7ac0e841bf33d5c70" },
+    { "path": "CHANGELOG.md",                            "size": 1884,  "sha256": "c3aade1ca940486f96e38546b931eefb8505d2620b34a34ae4a916fa590a4217" },
+    { "path": "LICENSE",                                 "size": 1075,  "sha256": "45aab9ba72691db16fffd560b598136a3dd75072b5a226b6269ab60cc5234302" },
+    { "path": ".trae/documents/PRD.md",                  "size": 6804,  "sha256": "b91852e69a2a51392292dd0bca309bf9a97957aefd528e6cf6d4ecacdf3a73a9" },
+    { "path": ".trae/documents/TechnicalArchitecture.md","size": 4129,  "sha256": "7d6f41aebde7e93085810611446bbf7bcac2eb6b6e12f08828b3650cde6b245c" }
+  ],
+  "totalSize": 166980,
+  "fileCount": 10
+}

@@ -1,0 +1,21 @@
+# 打包产物
+*.zip
+
+# 临时打包脚本
+package.ps1
+zip.ps1
+verify.ps1
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# 日志
+*.log
