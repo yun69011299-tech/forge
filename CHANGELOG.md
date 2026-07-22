@@ -2,6 +2,41 @@
 
 所有版本变更记录于此。版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范。
 
+格式：`主版本号.次版本号.修订号`
+- **主版本号**：不兼容的 API/数据结构变更
+- **次版本号**：向后兼容的新功能
+- **修订号**：向后兼容的缺陷修复
+
+---
+
+## [1.1.0] - 2026-07-22
+
+### 安全加固
+- **CSP 内容安全策略**：添加 `<meta http-equiv="Content-Security-Policy">` 限制 script/style/font/img/connect 来源，阻止 XSS 数据外泄
+- **安全 meta 标签**：添加 `referrer: strict-origin-when-cross-origin`、`robots: noindex,nofollow`、`X-Content-Type-Options: nosniff`
+- **输入净化函数**：新增 `sanitize()` 去除控制字符/Null Byte + 长度限制；新增 `sanitizeNum()` 数值范围校验 + NaN/Infinity 防护
+- **Store 层数据净化**：`addDiet`/`addTraining`/`addWeight`/`addCustomFood`/`addMeasurement` 全部添加写入时净化，防御纵深
+- **JSON 导入校验**：新增 `validateImportData()` 验证结构和类型，限制数组最大 10000 条，文件大小限制 10MB
+- **用户输入净化**：`confirmCustomFood`/`confirmAddDiet`/`confirmTraining`/`addWeightRecord`/`addMeasurementRecord` 全部添加输入净化
+
+### 新增
+- **一键部署脚本**：`deploy-oneclick.ps1` 自动完成代码验证→GitHub CLI 安装→认证→建仓→推送→Pages 启用→部署验证
+- **部署脚本**：`deploy.ps1` 支持首次推送和日常更新，自动 SSH/HTTPS 切换
+- **版本管理脚本**：`version.ps1` 支持版本打包、diff 生成、历史存档
+
+### 修复
+- 无
+
+### 变更
+- `index.html` 添加 CSP 和安全 meta 标签
+- `app.js` Store 层 5 个 add 方法重写，增加数据层净化
+- `app.js` 用户输入函数全部改用 `sanitize()`/`sanitizeNum()` 替代直接读取
+
+### 不兼容变更
+- 无（数据结构未变，旧版 JSON 备份可正常导入）
+
+---
+
 ## [1.0.0] - 2026-07-20
 
 ### 新增
