@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FORGE · 离线分享卡</title>
+<!--
+  离线微信分享方案 · 单文件零依赖
+  --------------------------------------------------
+  - 全部资源内联（CSS / JS / QR 算法），无任何 CDN/网络请求
+  - 可保存到本地后双击打开，飞行模式下完全可用
+  - 提供四种离线分享方式：二维码 / 复制链接 / 系统分享 / 导出图片
+  - QR Code 算法基于 qrcode-generator (Kazuhiko Arase, MIT License) 精简版
+-->
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0e0f13; --panel:#16181f; --panel2:#1d2029; --line:#2a2e3a;
+    --fg:#e8edf2; --muted:#8b94a3; --accent:#c6ff3d; --accent2:#ff7a3d;
+    --ok:#4ade80; --warn:#fbbf24;
+  }
+  html,body{background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  body{min-height:100vh;padding:20px;display:flex;justify-content:center;align-items:flex-start}
+  .wrap{width:100%;max-width:480px}
+  .card{
+    background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);
+    border:1px solid var(--line);border-radius:18px;padding:28px 24px;margin-bottom:16px;
+  }
+  .brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+  .brand-mark{
+    width:44px;height:44px;border-radius:12px;background:var(--accent);color:#0e0f13;
+    font-family:"Bebas Neue",Impact,sans-serif;font-size:26px;font-weight:900;
+    display:flex;align-items:center;justify-content:center;letter-spacing:.5px
+  }
+  .brand-title{font-family:"Bebas Neue",Impact,sans-serif;font-size:22px;letter-spacing:2px}
+  .brand-sub{font-size:11px;color:var(--muted);letter-spacing:1.5px}
+  h1{font-size:20px;font-weight:700;margin-bottom:6px}
+  .desc{color:var(--muted);font-size:14px;margin-bottom:18px}
+  .link-box{
+    background:var(--bg);border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;font-family:"Space Grotesk",Consolas,monospace;font-size:13px;
+    color:var(--accent);word-break:break-all;margin-bottom:18px;cursor:pointer;
+    transition:border-color .15s;
+  }
+  .link-box:hover{border-color:var(--accent)}
+  .link-box small{display:block;color:var(--muted);font-size:11px;margin-top:4px;font-family:inherit}
+
+  /* QR */
+  .qr-wrap{
+    background:#fff;border-radius:14px;padding:18px;margin:0 auto 18px;
+    width:236px;height:236px;display:flex;align-items:center;justify-content:center
+  }
+  .qr-wrap svg{width:100%;height:100%;display:block}
+  .qr-tip{text-align:center;color:var(--muted);font-size:12px;margin-bottom:16px}
+
+  /* Buttons */
+  .btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{
+    appearance:none;border:none;border-radius:10px;padding:13px 12px;font-size:14px;
+    font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;
+    gap:6px;transition:transform .1s,filter .15s;font-family:inherit;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{background:var(--accent);color:#0e0f13}
+  .btn-primary:hover{filter:brightness(1.05)}
+  .btn-secondary{background:var(--panel2);color:var(--fg);border:1px solid var(--line)}
+  .btn-secondary:hover{border-color:var(--accent)}
+  .btn-full{grid-column:1/-1}
+  .btn svg{width:16px;height:16px}
+
+  /* Captions */
+  .cap-section{margin-top:6px}
+  .cap-label{font-size:12px;color:var(--muted);margin-bottom:10px;letter-spacing:.5px}
+  .cap-tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+  .cap-tab{
+    background:transparent;border:1px solid var(--line);color:var(--muted);
+    padding:6px 12px;border-radius:999px;font-size:12px;cursor:pointer;font-family:inherit
+  }
+  .cap-tab.active{background:var(--accent);color:#0e0f13;border-color:var(--accent)}
+  .cap-text{
+    background:var(--bg);border:1px solid var(--line);border-radius:10px;
+    padding:14px;font-size:13px;line-height:1.7;white-space:pre-wrap;color:var(--fg);
+    min-height:90px;margin-bottom:10px
+  }
+
+  /* Toast */
+  .toast{
+    position:fixed;left:50%;bottom:40px;transform:translateX(-50%) translateY(20px);
+    background:var(--accent);color:#0e0f13;padding:10px 20px;border-radius:999px;
+    font-size:13px;font-weight:600;opacity:0;pointer-events:none;
+    transition:opacity .25s,transform .25s;z-index:99
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.err{background:var(--accent2);color:#fff}
+
+  .foot{text-align:center;color:var(--muted);font-size:11px;padding:14px 0 6px;line-height:1.7}
+  .foot code{background:var(--panel);padding:2px 6px;border-radius:4px;color:var(--accent);font-family:Consolas,monospace}
+  .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:4px;vertical-align:middle}
+  .status-dot.off{background:var(--warn)}
+
+  @media(max-width:520px){
+    body{padding:12px}
+    .card{padding:22px 18px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 主分享卡 -->
+  <div class="card">
+    <div class="brand">
+      <div class="brand-mark">F</div>
+      <div>
+        <div class="brand-title">FORGE</div>
+        <div class="brand-sub">OFFLINE SHARE · 离线分享</div>
+      </div>
+    </div>
+
+    <h1>1095 天健身计划</h1>
+    <p class="desc">基于乐刻 24h 健身房设施的长期减脂管理 Web 应用 · 纯前端 · 数据本地存储</p>
+
+    <div class="link-box" id="linkBox" title="点击复制链接">
+      https://yun69011299-tech.github.io/forge/
+      <small>↑ 点击整框即可复制完整链接</small>
+    </div>
+
+    <div class="qr-wrap" id="qrWrap">
+      <!-- QR Code SVG 由 JS 注入 -->
+      <div style="color:#888;font-size:12px;text-align:center">二维码生成中…</div>
+    </div>
+    <div class="qr-tip">微信「扫一扫」即可打开应用</div>
+
+    <div class="btn-grid">
+      <button class="btn btn-primary btn-full" id="btnShare">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+        系统分享（唤起微信）
+      </button>
+      <button class="btn btn-secondary" id="btnCopyLink">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        复制链接
+      </button>
+      <button class="btn btn-secondary" id="btnCopyCap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        复制文案
+      </button>
+      <button class="btn btn-secondary btn-full" id="btnExport">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        导出分享图（PNG）
+      </button>
+    </div>
+  </div>
+
+  <!-- 文案模板卡 -->
+  <div class="card cap-section">
+    <div class="cap-label">分享文案模板 · 一键复制</div>
+    <div class="cap-tabs" id="capTabs">
+      <button class="cap-tab active" data-cap="friend">发朋友</button>
+      <button class="cap-tab" data-cap="moments">朋友圈</button>
+      <button class="cap-tab" data-cap="group">健身群</button>
+      <button class="cap-tab" data-cap="short">极简版</button>
+    </div>
+    <div class="cap-text" id="capText"></div>
+    <button class="btn btn-primary btn-full" id="btnCopyCap2">复制当前文案</button>
+  </div>
+
+  <div class="foot">
+    <span><span class="status-dot" id="netDot"></span><span id="netStat">检测网络中…</span></span><br>
+    离线方案 · 无任何外部依赖 · 双击 <code>share-offline.html</code> 即可运行<br>
+    适用场景：飞行模式、内网、弱网、微信内置浏览器被屏蔽时
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   QR Code 生成器（精简版）
+   基于 qrcode-generator by Kazuhiko Arase (MIT License)
+   仅保留字节模式 + 自动版本选择 + L/M/Q/H 纠错
+   ============================================================ */
+var QRMode={MODE_8BIT_BYTE:4};
+var QRErrorCorrectLevel={L:1,M:0,Q:3,H:2};
+var QRMaskPattern={PATTERN000:0,PATTERN001:1,PATTERN010:2,PATTERN011:3,PATTERN100:4,PATTERN101:5,PATTERN110:6,PATTERN111:7};
+
+/* UTF-8 字节模式数据封装 */
+function makeQR8bitByte(data){
+  var utf8=[];
+  for(var i=0;i<data.length;i++){
+    var c=data.charCodeAt(i);
+    if(c<0x80) utf8.push(c);
+    else if(c<0x800){utf8.push(0xC0|(c>>6),0x80|(c&0x3F));}
+    else if(c<0x10000){utf8.push(0xE0|(c>>12),0x80|((c>>6)&0x3F),0x80|(c&0x3F));}
+    else {utf8.push(0xF0|(c>>18),0x80|((c>>12)&0x3F),0x80|((c>>6)&0x3F),0x80|(c&0x3F));}
+  }
+  return {
+    mode:QRMode.MODE_8BIT_BYTE,
+    getLength:function(){return utf8.length;},
+    write:function(buffer){for(var i=0;i<utf8.length;i++)buffer.put(utf8[i],8);}
+  };
+}
+
+/* RS 块定义 [版本, 纠错级, 块数, 总数据码, RS 块数] */
+var RS_BLOCK_TABLE=[
+  // L,M,Q,H for each version 1-10 (sufficient for short URLs)
+  [1,26,19],[1,26,16],[1,26,13],[1,26,9],
+  [1,44,34],[1,44,28],[1,44,22],[1,44,16],
+  [1,70,55],[1,70,44],[1,70,34],[1,70,26],
+  [1,100,80],[1,100,70],[2,100,58],[2,100,44],
+  [2,134,108],[2,134,86],[2,134,62],[2,134,44],
+  [2,172,86],[2,172,70],[2,172,54],[2,172,42],
+  [2,196,108],[2,196,86],[2,196,64],[2,196,46],
+  [2,242,130],[2,242,96],[4,242,74],[4,242,54],
+  [2,292,134],[4,292,114],[4,292,78],[4,292,54],
+  [4,346,154],[3,346,122],[3,346,86],[3,346,62]
+];
+
+function getRSBlocks(typeNumber,ecLevel){
+  // ecLevel 是 QR 规范的类型信息编码值：M=0, L=1, H=2, Q=3
+  // RS_BLOCK_TABLE 顺序是 [L, M, Q, H]，需要映射到正确列索引
+  var ecMap={0:1,1:0,2:3,3:2}; // {M→1, L→0, H→3, Q→2}
+  var idx=ecMap[ecLevel]!==undefined?ecMap[ecLevel]:1;
+  var offset=typeNumber*4-4+idx;
+  if(offset<0||offset>=RS_BLOCK_TABLE.length) throw new Error('RS block out of range: v'+typeNumber+' L'+idx);
+  var rsBlock=RS_BLOCK_TABLE[offset];
+  var count=rsBlock[0];
+  var totalCount=rsBlock[1];
+  var dataCount=rsBlock[2];
+  var list=[];
+  for(var i=0;i<count;i++) list.push({totalCount:totalCount,dataCount:dataCount});
+  return list;
+}
+
+/* BitBuffer */
+function BitBuffer(){
+  this.buffer=[];this.length=0;
+  this.put=function(num,length){
+    for(var i=0;i<length;i++){
+      var bit=(num>>>(length-i-1))&1;
+      this.buffer.push(bit===1);this.length++;
+    }
+  };
+  this.putBit=function(bit){this.buffer.push(!!bit);this.length++;};
+  this.get=function(index){return this.buffer[index]?1:0;};
+  this.getBit=function(index){return this.buffer[index];};
+}
+
+/* Polynomial (GF256) */
+var QRMath={};
+QRMath.glog=function(n){if(n<1)throw new Error('glog('+n+')');return QRMath.LOG_TABLE[n];};
+QRMath.gexp=function(n){while(n<0)n+=255;while(n>=256)n-=255;return QRMath.EXP_TABLE[n];};
+QRMath.EXP_TABLE=new Array(256);
+QRMath.LOG_TABLE=new Array(256);
+(function(){
+  for(var i=0;i<8;i++) QRMath.EXP_TABLE[i]=1<<i;
+  for(var i=8;i<256;i++){
+    QRMath.EXP_TABLE[i]=QRMath.EXP_TABLE[i-4]^QRMath.EXP_TABLE[i-5]^QRMath.EXP_TABLE[i-6]^QRMath.EXP_TABLE[i-8];
+  }
+  for(var i=0;i<255;i++) QRMath.LOG_TABLE[QRMath.EXP_TABLE[i]]=i;
+})();
+
+function Polynomial(num,shift){
+  var offset=0;
+  while(offset<num.length&&num[offset]==0) offset++;
+  this.num=new Array(num.length-offset+ (shift||0));
+  for(var i=0;i<num.length-offset;i++) this.num[i]=num[i+offset];
+}
+Polynomial.prototype={get:function(i){return this.num[i];},getLength:function(){return this.num.length;},multiply:function(e){
+  var num=new Array(this.getLength()+e.getLength()-1);
+  for(var i=0;i<this.getLength();i++){
+    for(var j=0;j<e.getLength();j++) num[i+j]^=QRMath.gexp(QRMath.glog(this.get(i))+QRMath.glog(e.get(j)));
+  }
+  return new Polynomial(num,0);
+},mod:function(e){
+  if(this.getLength()-e.getLength()<0) return this;
+  var ratio=QRMath.glog(this.get(0))-QRMath.glog(e.get(0));
+  var num=this.num.slice();
+  for(var i=0;i<e.getLength();i++) num[i]^=QRMath.gexp(QRMath.glog(e.get(i))+ratio);
+  return new Polynomial(num,0).mod(e);
+}};
+
+function getErrorCorrectPolynomial(ecLength){
+  var a=new Polynomial([1],0);
+  for(var i=0;i<ecLength;i++) a=a.multiply(new Polynomial([1,QRMath.gexp(i)],0));
+  return a;
+}
+
+/* QRCode 构造 */
+function QRCodeModel(typeNumber,ecLevel){
+  this.typeNumber=typeNumber;
+  this.ecLevel=ecLevel;
+  this.modules=null;
+  this.moduleCount=0;
+  this.dataCache=null;
+  this.dataList=[];
+}
+QRCodeModel.PAD0=0xEC;
+QRCodeModel.PAD1=0x11;
+QRCodeModel.prototype.addData=function(data){
+  this.dataList.push(makeQR8bitByte(data));
+  this.dataCache=null;
+};
+
+QRCodeModel.prototype.isDark=function(row,col){
+  if(row<0||this.moduleCount<=row||col<0||this.moduleCount<=col) throw new Error(row+','+col);
+  return this.modules[row][col];
+};
+QRCodeModel.prototype.getModuleCount=function(){return this.moduleCount;};
+QRCodeModel.prototype.make=function(){
+  this.makeImpl(false,this.getBestMaskPattern());
+};
+QRCodeModel.prototype.makeImpl=function(test,maskPattern){
+  this.moduleCount=this.typeNumber*4+17;
+  this.modules=new Array(this.moduleCount);
+  for(var row=0;row<this.moduleCount;row++){
+    this.modules[row]=new Array(this.moduleCount);
+    for(var col=0;col<this.moduleCount;col++) this.modules[row][col]=null;
+  }
+  this.setupPositionProbePattern(0,0);
+  this.setupPositionProbePattern(this.moduleCount-7,0);
+  this.setupPositionProbePattern(0,this.moduleCount-7);
+  this.setupPositionAdjustPattern();
+  this.setupTimingPattern();
+  this.setupTypeInfo(test,maskPattern);
+  if(this.typeNumber>=7) this.setupTypeNumber(test);
+  if(this.dataCache==null) this.dataCache=QRCodeModel.createData(this.typeNumber,this.ecLevel,this.dataList);
+  this.mapData(this.dataCache,maskPattern);
+};
+QRCodeModel.prototype.setupPositionProbePattern=function(row,col){
+  for(var r=-1;r<=7;r++){
+    if(row+r<=-1||this.moduleCount<=row+r) continue;
+    for(var c=-1;c<=7;c++){
+      if(col+c<=-1||this.moduleCount<=col+c) continue;
+      if((0<=r&&r<=6&&(c==0||c==6))||(0<=c&&c<=6&&(r==0||r==6))||(2<=r&&r<=4&&2<=c&&c<=4))
+        this.modules[row+r][col+c]=true;
+      else this.modules[row+r][col+c]=false;
+    }
+  }
+};
+QRCodeModel.prototype.setupPositionAdjustPattern=function(){
+  var pos=QRCodeModel.getPatternPosition(this.typeNumber);
+  for(var i=0;i<pos.length;i++){
+    for(var j=0;j<pos.length;j++){
+      var row=pos[i],col=pos[j];
+      if(this.modules[row][col]!=null) continue;
+      for(var r=-2;r<=2;r++){
+        for(var c=-2;c<=2;c++){
+          if(r==-2||r==2||c==-2||c==2||(r==0&&c==0)) this.modules[row+r][col+c]=true;
+          else this.modules[row+r][col+c]=false;
+        }
+      }
+    }
+  }
+};
+QRCodeModel.prototype.setupTimingPattern=function(){
+  for(var r=8;r<this.moduleCount-8;r++){if(this.modules[r][6]!=null)continue;this.modules[r][6]=(r%2==0);}
+  for(var c=8;c<this.moduleCount-8;c++){if(this.modules[6][c]!=null)continue;this.modules[6][c]=(c%2==0);}
+};
+QRCodeModel.prototype.setupTypeInfo=function(test,maskPattern){
+  var data=(this.ecLevel<<3)|maskPattern;
+  var bits=QRCodeModel.getBCHTypeInfo(data);
+  for(var i=0;i<15;i++){
+    var mod=(!test&&((bits>>i)&1)==1);
+    if(i<6) this.modules[i][8]=mod;
+    else if(i<8) this.modules[i+1][8]=mod;
+    else this.modules[this.moduleCount-15+i][8]=mod;
+  }
+  for(var i=0;i<15;i++){
+    var mod=(!test&&((bits>>i)&1)==1);
+    if(i<8) this.modules[8][this.moduleCount-i-1]=mod;
+    else if(i<9) this.modules[8][15-i-1+1]=mod;
+    else this.modules[8][15-i-1]=mod;
+  }
+  this.modules[this.moduleCount-8][8]=!test;
+};
+QRCodeModel.prototype.setupTypeNumber=function(test){
+  var bits=QRCodeModel.getBCHTypeNumber(this.typeNumber);
+  for(var i=0;i<18;i++){
+    var mod=(!test&&((bits>>i)&1)==1);
+    this.modules[Math.floor(i/3)][i%3+this.moduleCount-11]=mod;
+  }
+  for(var i=0;i<18;i++){
+    var mod=(!test&&((bits>>i)&1)==1);
+    this.modules[i%3+this.moduleCount-11][Math.floor(i/3)]=mod;
+  }
+};
+QRCodeModel.prototype.mapData=function(data,maskPattern){
+  var inc=-1,row=this.moduleCount-1,bitIndex=7,byteIndex=0;
+  for(var col=this.moduleCount-1;col>0;col-=2){
+    if(col==6) col--;
+    while(true){
+      for(var c=0;c<2;c++){
+        if(this.modules[row][col-c]==null){
+          var dark=false;
+          if(byteIndex<data.length) dark=(((data[byteIndex]>>>bitIndex)&1)==1);
+          if(maskPattern==-1||QRCodeModel.getMask(maskPattern,row,col-c)) dark=!dark;
+          this.modules[row][col-c]=dark;
+          bitIndex--;
+          if(bitIndex==-1){byteIndex++;bitIndex=7;}
+        }
+      }
+      row+=inc;
+      if(row<0||this.moduleCount<=row){row-=inc;inc=-inc;break;}
+    }
+  }
+};
+QRCodeModel.PATTERN_POSITION_TABLE=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50]];
+QRCodeModel.G15=(1<<10)|(1<<8)|(1<<5)|(1<<4)|(1<<2)|(1<<1)|(1<<0);
+QRCodeModel.G18=(1<<12)|(1<<11)|(1<<10)|(1<<9)|(1<<8)|(1<<5)|(1<<2)|(1<<0);
+QRCodeModel.getPatternPosition=function(typeNumber){
+  return QRCodeModel.PATTERN_POSITION_TABLE[typeNumber-1];
+};
+QRCodeModel.getBCHTypeInfo=function(data){
+  var d=data<<10;
+  while(QRCodeModel.getBCHDigit(d)-QRCodeModel.getBCHDigit(QRCodeModel.G15)>=0)
+    d^=(QRCodeModel.G15<<(QRCodeModel.getBCHDigit(d)-QRCodeModel.getBCHDigit(QRCodeModel.G15)));
+  return((data<<10)|d)^QRCodeModel.G15;
+};
+QRCodeModel.getBCHTypeNumber=function(data){
+  var d=data<<12;
+  while(QRCodeModel.getBCHDigit(d)-QRCodeModel.getBCHDigit(QRCodeModel.G18)>=0)
+    d^=(QRCodeModel.G18<<(QRCodeModel.getBCHDigit(d)-QRCodeModel.getBCHDigit(QRCodeModel.G18)));
+  return(data<<12)|d;
+};
+QRCodeModel.getBCHDigit=function(data){var digit=0;while(data!=0){digit++;data>>>=1;}return digit;};
+QRCodeModel.getMask=function(maskPattern,i,j){
+  switch(maskPattern){
+    case QRMaskPattern.PATTERN000:return(i+j)%2==0;
+    case QRMaskPattern.PATTERN001:return i%2==0;
+    case QRMaskPattern.PATTERN010:return j%3==0;
+    case QRMaskPattern.PATTERN011:return(i+j)%3==0;
+    case QRMaskPattern.PATTERN100:return(Math.floor(i/2)+Math.floor(j/3))%2==0;
+    case QRMaskPattern.PATTERN101:return(i*j)%2+(i*j)%3==0;
+    case QRMaskPattern.PATTERN110:return((i*j)%2+(i*j)%3)%2==0;
+    case QRMaskPattern.PATTERN111:return((i*j)%3+(i+j)%2)%2==0;
+    default:throw new Error('mask '+maskPattern);
+  }
+};
+QRCodeModel.createBytes=function(buffer,rsBlocks){
+  var offset=0,maxDcCount=0,ecCount=0;
+  var dcdata=new Array(rsBlocks.length);
+  var ecdata=new Array(rsBlocks.length);
+  for(var r=0;r<rsBlocks.length;r++){
+    var dcCount=rsBlocks[r].dataCount;
+    var ecCount=rsBlocks[r].totalCount-dcCount;
+    maxDcCount=Math.max(maxDcCount,dcCount);
+    ecCount+=ecCount;
+    dcdata[r]=new Array(dcCount);
+    for(var i=0;i<dcCount;i++) dcdata[r][i]=0xff&buffer.buffer[i+offset];
+    offset+=dcCount;
+    var rsPoly=getErrorCorrectPolynomial(ecCount);
+    var rawPoly=new Polynomial(dcdata[r],rsPoly.getLength()-1);
+    var modPoly=rawPoly.mod(rsPoly);
+    ecdata[r]=new Array(rsPoly.getLength()-1);
+    for(var i=0;i<ecdata[r].length;i++){
+      var modIndex=i+modPoly.getLength()-ecdata[r].length;
+      ecdata[r][i]=(modIndex>=0)?modPoly.get(modIndex):0;
+    }
+  }
+  var totalCodeCount=0;
+  for(var i=0;i<rsBlocks.length;i++) totalCodeCount+=rsBlocks[i].totalCount;
+  var data=new Array(totalCodeCount);
+  var idx=0;
+  for(var i=0;i<maxDcCount;i++){
+    for(var r=0;r<rsBlocks.length;r++){
+      if(i<dcdata[r].length) data[idx++]=dcdata[r][i];
+    }
+  }
+  var maxEcCount=0;
+  for(var r=0;r<rsBlocks.length;r++) maxEcCount=Math.max(maxEcCount,ecdata[r].length);
+  for(var i=0;i<maxEcCount;i++){
+    for(var r=0;r<rsBlocks.length;r++){
+      if(i<ecdata[r].length) data[idx++]=ecdata[r][i];
+    }
+  }
+  return data;
+};
+QRCodeModel.createData=function(typeNumber,ecLevel,dataList){
+  var rsBlocks=getRSBlocks(typeNumber,ecLevel);
+  var buffer=new BitBuffer();
+  for(var i=0;i<dataList.length;i++){
+    var data=dataList[i];
+    buffer.put(data.mode,4);
+    buffer.put(data.getLength(),QRCodeModel.getLengthInBits(data.mode,typeNumber));
+    data.write(buffer);
+  }
+  var totalDataCount=0;
+  for(var i=0;i<rsBlocks.length;i++) totalDataCount+=rsBlocks[i].dataCount;
+  if(buffer.length>totalDataCount*8)
+    throw new Error('code length overflow ('+buffer.length+'>'+totalDataCount*8+')');
+  if(buffer.length+4<=totalDataCount*8) buffer.put(0,4);
+  while(buffer.length%8!=0) buffer.putBit(false);
+  while(true){
+    if(buffer.length>=totalDataCount*8) break;
+    buffer.put(QRCodeModel.PAD0,8);
+    if(buffer.length>=totalDataCount*8) break;
+    buffer.put(QRCodeModel.PAD1,8);
+  }
+  return QRCodeModel.createBytes(buffer,rsBlocks);
+};
+QRCodeModel.getLengthInBits=function(mode,type){
+  if(1<=type&&type<10){return 8;}
+  else if(type<27){return 16;}
+  else if(type<41){return 16;}
+  else throw new Error('type:'+type);
+};
+QRCodeModel.prototype.getBestMaskPattern=function(){
+  var minLostPoint=0,pattern=0;
+  for(var i=0;i<8;i++){
+    this.makeImpl(true,i);
+    var lostPoint=QRCodeModel.getLostPoint(this);
+    if(i==0||minLostPoint>lostPoint){minLostPoint=lostPoint;pattern=i;}
+  }
+  return pattern;
+};
+QRCodeModel.getLostPoint=function(qrCode){
+  var moduleCount=qrCode.getModuleCount(),lostPoint=0;
+  for(var row=0;row<moduleCount;row++){
+    for(var col=0;col<moduleCount;col++){
+      var sameCount=0;
+      var dark=qrCode.isDark(row,col);
+      for(var r=-1;r<=1;r++){
+        if(row+r<0||moduleCount<=row+r) continue;
+        for(var c=-1;c<=1;c++){
+          if(col+c<0||moduleCount<=col+c) continue;
+          if(r==0&&c==0) continue;
+          if(dark==qrCode.isDark(row+r,col+c)) sameCount++;
+        }
+      }
+      if(sameCount>5) lostPoint+=(3+sameCount-5);
+    }
+  }
+  for(var row=0;row<moduleCount-1;row++){
+    for(var col=0;col<moduleCount-1;col++){
+      var count=0;
+      if(qrCode.isDark(row,col)) count++;
+      if(qrCode.isDark(row+1,col)) count++;
+      if(qrCode.isDark(row,col+1)) count++;
+      if(qrCode.isDark(row+1,col+1)) count++;
+      if(count==0||count==4) lostPoint+=3;
+    }
+  }
+  for(var row=0;row<moduleCount;row++){
+    for(var col=0;col<moduleCount-6;col++){
+      if(qrCode.isDark(row,col)&&!qrCode.isDark(row,col+1)&&qrCode.isDark(row,col+2)
+        &&qrCode.isDark(row,col+3)&&qrCode.isDark(row,col+4)&&!qrCode.isDark(row,col+5)
+        &&qrCode.isDark(row,col+6)) lostPoint+=40;
+    }
+  }
+  for(var col=0;col<moduleCount;col++){
+    for(var row=0;row<moduleCount-6;row++){
+      if(qrCode.isDark(row,col)&&!qrCode.isDark(row+1,col)&&qrCode.isDark(row+2,col)
+        &&qrCode.isDark(row+3,col)&&qrCode.isDark(row+4,col)&&!qrCode.isDark(row+5,col)
+        &&qrCode.isDark(row+6,col)) lostPoint+=40;
+    }
+  }
+  var darkCount=0;
+  for(var col=0;col<moduleCount;col++){
+    for(var row=0;row<moduleCount;row++){
+      if(qrCode.isDark(row,col)) darkCount++;
+    }
+  }
+  var ratio=Math.abs(100*darkCount/moduleCount/moduleCount-50)/5;
+  lostPoint+=ratio*10;
+  return lostPoint;
+};
+
+/* 选择合适的版本（自动） */
+function getBestTypeNumber(data,ecLevel){
+  for(var type=1;type<=10;type++){
+    var rsBlocks=getRSBlocks(type,ecLevel);
+    var totalDataCount=0;
+    for(var i=0;i<rsBlocks.length;i++) totalDataCount+=rsBlocks[i].dataCount;
+    var buffer=new BitBuffer();
+    var qrData=makeQR8bitByte(data);
+    buffer.put(qrData.mode,4);
+    buffer.put(qrData.getLength(),QRCodeModel.getLengthInBits(qrData.mode,type));
+    qrData.write(buffer);
+    if(buffer.length<=totalDataCount*8) return type;
+  }
+  throw new Error('数据过长，请使用更短的链接');
+}
+
+/* 输出 SVG */
+function buildQRSvg(text,ecLevelKey){
+  var ecLevel=QRErrorCorrectLevel[ecLevelKey]||QRErrorCorrectLevel.M;
+  var typeNumber=getBestTypeNumber(text,ecLevel);
+  var qr=new QRCodeModel(typeNumber,ecLevel);
+  qr.addData(text);
+  qr.make();
+  var count=qr.getModuleCount();
+  var cellSize=4;
+  var margin=4;
+  var size=count*cellSize+margin*cellSize*2;
+  var svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+size+' '+size+'" shape-rendering="crispEdges">';
+  svg+='<rect width="'+size+'" height="'+size+'" fill="#ffffff"/>';
+  for(var r=0;r<count;r++){
+    for(var c=0;c<count;c++){
+      if(qr.isDark(r,c)){
+        var x=(c+margin)*cellSize;
+        var y=(r+margin)*cellSize;
+        svg+='<rect x="'+x+'" y="'+y+'" width="'+cellSize+'" height="'+cellSize+'" fill="#0e0f13"/>';
+      }
+    }
+  }
+  svg+='</svg>';
+  return svg;
+}
+
+/* ============================================================
+   离线分享 · UI 逻辑
+   ============================================================ */
+var SHARE_URL='https://yun69011299-tech.github.io/forge/';
+var CAPTIONS={
+  friend:'兄弟，推荐个我用着的健身计划 App——FORGE。\n\n它是纯网页版，不用下载、不用注册，打开就能用。我现在的 1095 天减脂计划全记在上面，每天吃啥、练啥、体重多少都一目了然。\n\n链接在这👇\n'+SHARE_URL+'\n\n你直接点开就能看，咱俩可以一起打卡。',
+  moments:'从今天开始，把体重交给 1095 天。\n\n用 FORGE 给自己定了一份三年减脂计划：每日饮食、训练排课、动作教程、体重曲线全在一个页面里，纯前端、零广告、数据本地保存。\n\n不立 flag，只看数据。👇\n'+SHARE_URL,
+  group:'【健身计划分享】FORGE · 1095 天减脂管理\n\n· 内置 60+ 食物库 + 40+ 动作教程\n· 三阶段 36 周训练排课（适应期/进阶期/巩固期）\n· 体重曲线、围度记录、设施使用热力图\n· 一键导出 HTML 报告 / JSON 备份\n· 纯网页，无需安装，数据存本地\n\n链接：'+SHARE_URL+'\n\n适合想长期管理体重的朋友，欢迎一起打卡。',
+  short:'FORGE · 1095 天健身计划\n'+SHARE_URL+'\n\n纯网页，零广告，数据本地。每日饮食/训练/体重一目了然。'
+};
+var currentCap='friend';
+
+function $(s){return document.querySelector(s);}
+function showToast(msg,isErr){
+  var t=$('#toast');
+  t.textContent=msg;
+  t.classList.toggle('err',!!isErr);
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t=setTimeout(function(){t.classList.remove('show');},2200);
+}
+function copyText(text){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    return navigator.clipboard.writeText(text).then(function(){showToast('已复制到剪贴板');}).catch(function(){legacyCopy(text);});
+  }
+  legacyCopy(text);
+  return Promise.resolve();
+}
+function legacyCopy(text){
+  var ta=document.createElement('textarea');
+  ta.value=text;
+  ta.style.position='fixed';ta.style.top='-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try{
+    document.execCommand('copy');
+    showToast('已复制到剪贴板');
+  }catch(e){showToast('复制失败，请手动选择文本',true);}
+  document.body.removeChild(ta);
+}
+function renderCap(){
+  $('#capText').textContent=CAPTIONS[currentCap];
+  $$('.cap-tab').forEach(function(t){t.classList.toggle('active',t.dataset.cap===currentCap);});
+}
+function $$(s){return document.querySelectorAll(s);}
+
+/* 渲染二维码 */
+function renderQR(){
+  try{
+    var svg=buildQRSvg(SHARE_URL,'M');
+    $('#qrWrap').innerHTML=svg;
+  }catch(e){
+    $('#qrWrap').innerHTML='<div style="color:#c00;font-size:12px;padding:20px">二维码生成失败：'+e.message+'</div>';
+  }
+}
+
+/* 导出 PNG */
+function exportPNG(){
+  var svg=$('#qrWrap').querySelector('svg');
+  if(!svg){showToast('二维码未就绪',true);return;}
+  var svgData=new XMLSerializer().serializeToString(svg);
+  var svgBlob=new Blob([svgData],{type:'image/svg+xml;charset=utf-8'});
+  var url=URL.createObjectURL(svgBlob);
+  var img=new Image();
+  img.onload=function(){
+    var scale=4;
+    var canvas=document.createElement('canvas');
+    canvas.width=img.width*scale;
+    canvas.height=img.height*scale;
+    var ctx=canvas.getContext('2d');
+    ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    canvas.toBlob(function(blob){
+      var a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download='forge-share-'+Date.now()+'.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
+      URL.revokeObjectURL(url);
+      showToast('已下载分享图');
+    },'image/png');
+  };
+  img.onerror=function(){showToast('图片导出失败',true);URL.revokeObjectURL(url);};
+  img.src=url;
+}
+
+/* 系统分享 */
+function systemShare(){
+  if(navigator.share){
+    navigator.share({
+      title:'FORGE · 1095 天健身计划',
+      text:'纯网页健身管理 App，每日饮食/训练/体重一目了然。',
+      url:SHARE_URL
+    }).then(function(){showToast('分享完成');}).catch(function(e){
+      if(e.name!=='AbortError') showToast('分享取消',true);
+    });
+  }else{
+    copyText(SHARE_URL);
+    showToast('当前浏览器不支持系统分享，已复制链接，请粘贴到微信');
+  }
+}
+
+/* 网络检测 */
+function checkNet(){
+  var dot=$('#netDot'),stat=$('#netStat');
+  function update(){
+    var online=navigator.onLine;
+    dot.classList.toggle('off',!online);
+    stat.textContent=online?'当前在线 · 系统分享可用':'离线模式 · 仅二维码/复制/导出可用';
+  }
+  update();
+  window.addEventListener('online',update);
+  window.addEventListener('offline',update);
+}
+
+/* 全局错误捕获：把错误显示在页面上，便于离线调试 */
+window.onerror=function(msg,url,line,col,err){
+  var qr=document.getElementById('qrWrap');
+  if(qr) qr.innerHTML='<div style="color:#c00;font-size:11px;padding:20px;line-height:1.5;text-align:center">JS 错误：<br>'+String(msg)+'<br>行:'+line+'</div>';
+  return false;
+};
+
+/* 绑定事件 · 脚本在 body 末尾，DOM 已就绪，直接初始化 */
+function init(){
+  renderQR();
+  renderCap();
+  checkNet();
+  $('#linkBox').addEventListener('click',function(){copyText(SHARE_URL);});
+  $('#btnShare').addEventListener('click',systemShare);
+  $('#btnCopyLink').addEventListener('click',function(){copyText(SHARE_URL);});
+  $('#btnCopyCap').addEventListener('click',function(){copyText(CAPTIONS[currentCap]);});
+  $('#btnCopyCap2').addEventListener('click',function(){copyText(CAPTIONS[currentCap]);});
+  $('#btnExport').addEventListener('click',exportPNG);
+  $$('.cap-tab').forEach(function(t){
+    t.addEventListener('click',function(){currentCap=t.dataset.cap;renderCap();});
+  });
+}
+init();
+</script>
+</body>
+</html>
